@@ -67,6 +67,39 @@ export default function App() {
     });
   };
 
+  const fetchBCRAInflation = () => {
+    setActiveTab('upload');
+    setUploadStatus({ type: 'info', message: 'Consultando API oficial del BCRA (v4.0 - Variable 27)...' });
+    fetch('https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/27')
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.results && data.results[0] && data.results[0].detalle) {
+          const detalle = data.results[0].detalle;
+          detalle.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+          
+          const recentMonths = detalle.slice(-analysisPeriodMonths);
+          let factor = 1.0;
+          recentMonths.forEach(m => {
+            factor *= (1 + (parseFloat(m.valor) / 100.0));
+          });
+          const accumulatedPct = Number(((factor - 1) * 100).toFixed(1));
+          
+          setAccumulatedInflationPeriod(accumulatedPct);
+          setUploadStatus({ 
+            type: 'success', 
+            message: `¡Inflación oficial BCRA obtenida! Acumulada últimos ${analysisPeriodMonths} meses: ${accumulatedPct}%` 
+          });
+        }
+      })
+      .catch(err => {
+        console.error("Error fetching BCRA API:", err);
+        setUploadStatus({ 
+          type: 'error', 
+          message: 'No se pudo conectar con la API del BCRA.' 
+        });
+      });
+  };
+
   // Parse CSV text into records
   const parseCSVText = (text) => {
     const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
@@ -683,6 +716,14 @@ Donante Histórico 4,historico4@email.com,08/10/2026,200`}
                     <option value={36}>36 Meses (3 Años)</option>
                   </select>
                 </div>
+
+                <button
+                  onClick={fetchBCRAInflation}
+                  className="w-full flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2.5 rounded-xl shadow transition text-xs"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Obtener Inflación Oficial BCRA (v4.0)</span>
+                </button>
 
                 <div className="bg-slate-50 p-4 rounded-xl text-xs space-y-2 border border-slate-200">
                   <div className="flex justify-between">
