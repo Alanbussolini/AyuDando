@@ -28,6 +28,45 @@ export default function App() {
   const [campaignResult, setCampaignResult] = useState(null);
   const [sending, setSending] = useState(false);
 
+  // Google Sheets Sync state
+  const [syncingSheets, setSyncingSheets] = useState(false);
+  const [sheetsStatus, setSheetsStatus] = useState(null);
+
+  const handleSyncSheets = () => {
+    if (!rawRecords || rawRecords.length === 0) return;
+    setSyncingSheets(true);
+    setSheetsStatus({ type: 'info', message: 'Impactando datos en Google Sheets...' });
+
+    const webAppUrl = "https://script.google.com/macros/s/AKfycbwMx0TSpdbgta_Ma8oltFicAh9fRYAU2M6yl_cAJAekkyr0sqrSW70ffA5j0kpGGxtb/exec";
+    
+    fetch(webAppUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sheetName: "Extracto_" + new Date().toISOString().substring(0, 10) + "_" + Math.floor(Math.random() * 1000),
+        rows: rawRecords
+      })
+    })
+    .then(() => {
+      setSyncingSheets(false);
+      setSheetsStatus({ 
+        type: 'success', 
+        message: `¡Datos exportados con éxito! Se creó una nueva hoja en Google Sheets con ${rawRecords.length} aportes.` 
+      });
+    })
+    .catch(err => {
+      console.error("Error syncing to sheets:", err);
+      setSyncingSheets(false);
+      setSheetsStatus({ 
+        type: 'error', 
+        message: 'Error al conectar con Google Sheets.' 
+      });
+    });
+  };
+
   // Parse CSV text into records
   const parseCSVText = (text) => {
     const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
@@ -465,6 +504,36 @@ export default function App() {
                 {uploadStatus.type === 'error' && <ShieldAlert className="w-5 h-5 text-rose-600" />}
                 {uploadStatus.type === 'info' && <RefreshCw className="w-5 h-5 text-blue-600 animate-spin" />}
                 <span className="font-medium text-sm">{uploadStatus.message}</span>
+              </div>
+            )}
+
+            {rawRecords.length > 0 && (
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                  <h4 className="font-bold text-slate-900">Sincronización con Google Sheets</h4>
+                  <p className="text-xs text-slate-500">Impacta los {rawRecords.length} registros cargados creando una nueva pestaña en tu planilla oficial.</p>
+                </div>
+                <button
+                  onClick={handleSyncSheets}
+                  disabled={syncingSheets}
+                  className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-medium px-5 py-3 rounded-xl shadow transition text-sm whitespace-nowrap"
+                >
+                  {syncingSheets ? <RefreshCw className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                  <span>{syncingSheets ? 'Cargando en Sheets...' : 'Cargar en Google Sheets'}</span>
+                </button>
+              </div>
+            )}
+
+            {sheetsStatus && (
+              <div className={`p-4 rounded-xl flex items-center space-x-3 ${
+                sheetsStatus.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
+                sheetsStatus.type === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' :
+                'bg-blue-50 text-blue-800 border border-blue-200'
+              }`}>
+                {sheetsStatus.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+                {sheetsStatus.type === 'error' && <ShieldAlert className="w-5 h-5 text-rose-600" />}
+                {sheetsStatus.type === 'info' && <RefreshCw className="w-5 h-5 text-blue-600 animate-spin" />}
+                <span className="font-medium text-sm">{sheetsStatus.message}</span>
               </div>
             )}
 
