@@ -20,7 +20,8 @@ export default function App() {
 
   // Inflation & Accumulated Period state
   const [accumulatedInflationPeriod, setAccumulatedInflationPeriod] = useState(50);
-  const [analysisPeriodMonths, setAnalysisPeriodMonths] = useState(12);
+  const [projectedInflationPeriod, setProjectedInflationPeriod] = useState(25);
+  const [analysisPeriodMonths, setAnalysisPeriodMonths] = useState(24); // 24 months = last year + next year
   const [inflationData, setInflationData] = useState(null);
 
   // Campaign state
@@ -188,36 +189,51 @@ export default function App() {
     setSelectedEmails(outliers.map(o => o.Email));
   };
 
-  // Compute accumulated inflation and evolution of donor contributions over the period
-  const computeAccumulatedInflation = (records, accumulatedRateVal, periodMonths) => {
+  // Compute accumulated inflation (last year historical + next year projected)
+  const computeAccumulatedInflation = (records, accumulatedRateVal, projectedRateVal, periodMonths) => {
     if (!records || records.length === 0) return;
 
     const baseTotal = records.reduce((acc, r) => acc + r.Monto, 0);
-    const monthlyBase = baseTotal > 0 ? baseTotal / Math.min(periodMonths, 12) : 100000;
+    const monthlyBase = baseTotal > 0 ? baseTotal / 3 : 100000;
 
     const timeline = [];
-    for (let i = 0; i < periodMonths; i++) {
-      const d = new Date(2025, 10 + i, 1);
+    const half = Math.floor(periodMonths / 2); // 12 past, 12 future for 24 months
+    const now = new Date();
+
+    for (let i = -half; i < 0; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
       const mesKey = d.toISOString().substring(0, 7);
       timeline.push({
         mes: mesKey,
-        recaudacion: monthlyBase * (1 + i * 0.02)
+        recaudacion: monthlyBase * (1 + (i + half) * 0.01)
       });
     }
 
-    const totalT = timeline.length;
-    const totalInflationFactor = 1 + (accumulatedRateVal / 100.0);
-    const monthlyFactor = Math.pow(Math.max(totalInflationFactor, 0.01), 1 / Math.max(totalT - 1, 1));
+    for (let i = 0; i <= half; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const mesKey = d.toISOString().substring(0, 7);
+      timeline.push({
+        mes: mesKey,
+        recaudacion: monthlyBase * (1 + (half + i) * 0.01)
+      });
+    }
 
-    let cumulativeInf = 1.0;
+    const pastFactor = 1 + (accumulatedRateVal / 100.0);
+    const futureFactor = 1 + (projectedRateVal / 100.0);
+    
+    const pastMonthly = Math.pow(Math.max(pastFactor, 0.01), 1 / Math.max(half, 1));
+    const futureMonthly = Math.pow(Math.max(futureFactor, 0.01), 1 / Math.max(half, 1));
+
+    let runningInf = 1.0;
     const simulation = timeline.map((item, idx) => {
       if (idx === 0) {
-        cumulativeInf = 1.0;
+        runningInf = 1.0;
       } else {
-        cumulativeInf *= monthlyFactor;
+        const rate = idx <= half ? pastMonthly : futureMonthly;
+        runningInf *= rate;
       }
-      const realVal = item.recaudacion / cumulativeInf;
-      const infPct = (cumulativeInf - 1) * 100;
+      const realVal = item.recaudacion / runningInf;
+      const infPct = (runningInf - 1) * 100;
       return {
         mes: item.mes,
         nominal: Math.round(item.recaudacion),
@@ -233,9 +249,33 @@ export default function App() {
       total_nominal: totalNominal,
       total_real: totalReal,
       accumulated_rate: accumulatedRateVal,
+      projected_rate: projectedRateVal,
       period_months: periodMonths,
       simulation: simulation
     });
+  };
+
+  const fetchBCRAProjectedInflation = () => {
+    setBcraStatus({ type: 'info', message: 'Consultando API BCRA Variable 29 (REM)...' });
+    fetch('https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/29')
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.results && data.results[0] && data.results[0].detalle) {
+          const detalle = data.results[0].detalle;
+          detalle.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+          const latest = detalle[detalle.length - 1];
+          const projVal = parseFloat(latest.valor) || 25;
+          setProjectedInflationPeriod(projVal);
+          setBcraStatus({ 
+            type: 'success', 
+            message: `¡Inflación proyectada BCRA obtenida (${latest.fecha}): ${projVal}%!` 
+          });
+        }
+      })
+      .catch(err => {
+        console.error("Error fetching BCRA var 29:", err);
+        setBcraStatus({ type: 'error', message: 'Error al consultar API BCRA Variable 29.' });
+      });
   };
 
   // Start empty on mount
@@ -245,9 +285,9 @@ export default function App() {
 
   useEffect(() => {
     if (rawRecords.length > 0) {
-      computeAccumulatedInflation(rawRecords, accumulatedInflationPeriod, analysisPeriodMonths);
+      computeAccumulatedInflation(rawRecords, accumulatedInflationPeriod, projectedInflationPeriod, analysisPeriodMonths);
     }
-  }, [accumulatedInflationPeriod, analysisPeriodMonths, rawRecords]);
+  }, [accumulatedInflationPeriod, projectedInflationPeriod, analysisPeriodMonths, rawRecords]);
 
   const handleFileUpload = (file) => {
     setUploadStatus({ type: 'info', message: 'Leyendo archivo CSV...' });
@@ -723,6 +763,30 @@ Donante Histórico 4,historico4@email.com,08/10/2026,200`}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Obtener Inflación Oficial BCRA (v4.0)</span>
+                </button>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-slate-600 mb-1 mt-3">
+                    Inflación Proyectada Próx. (%): {projectedInflationPeriod}%
+                  </label>
+                  <input 
+                    type="number" 
+                    value={projectedInflationPeriod} 
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setProjectedInflationPeriod(isNaN(val) ? 0 : val);
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold text-slate-900 text-sm"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">Inflación esperada para el próximo año (proyección).</p>
+                </div>
+
+                <button
+                  onClick={fetchBCRAProjectedInflation}
+                  className="w-full flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2.5 rounded-xl shadow transition text-xs"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Obtener Inflación Proyectada BCRA (Var. 29)</span>
                 </button>
 
                 {bcraStatus && (
