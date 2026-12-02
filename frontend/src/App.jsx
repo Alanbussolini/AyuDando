@@ -31,6 +31,7 @@ export default function App() {
   // Google Sheets Sync state
   const [syncingSheets, setSyncingSheets] = useState(false);
   const [sheetsStatus, setSheetsStatus] = useState(null);
+  const [bcraStatus, setBcraStatus] = useState(null);
 
   const handleSyncSheets = () => {
     if (!rawRecords || rawRecords.length === 0) return;
@@ -68,8 +69,7 @@ export default function App() {
   };
 
   const fetchBCRAInflation = () => {
-    setActiveTab('upload');
-    setUploadStatus({ type: 'info', message: 'Consultando API oficial del BCRA (v4.0 - Variable 27)...' });
+    setBcraStatus({ type: 'info', message: 'Consultando API oficial del BCRA (v4.0)...' });
     fetch('https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/27')
       .then(res => res.json())
       .then(data => {
@@ -85,15 +85,15 @@ export default function App() {
           const accumulatedPct = Number(((factor - 1) * 100).toFixed(1));
           
           setAccumulatedInflationPeriod(accumulatedPct);
-          setUploadStatus({ 
+          setBcraStatus({ 
             type: 'success', 
-            message: `¡Inflación oficial BCRA obtenida! Acumulada últimos ${analysisPeriodMonths} meses: ${accumulatedPct}%` 
+            message: `¡Inflación oficial BCRA obtenida! (${analysisPeriodMonths}m): ${accumulatedPct}%` 
           });
         }
       })
       .catch(err => {
         console.error("Error fetching BCRA API:", err);
-        setUploadStatus({ 
+        setBcraStatus({ 
           type: 'error', 
           message: 'No se pudo conectar con la API del BCRA.' 
         });
@@ -724,6 +724,19 @@ Donante Histórico 4,historico4@email.com,08/10/2026,200`}
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Obtener Inflación Oficial BCRA (v4.0)</span>
                 </button>
+
+                {bcraStatus && (
+                  <div className={`p-3 rounded-xl flex items-center space-x-2 text-xs ${
+                    bcraStatus.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
+                    bcraStatus.type === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' :
+                    'bg-blue-50 text-blue-800 border border-blue-200'
+                  }`}>
+                    {bcraStatus.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
+                    {bcraStatus.type === 'error' && <ShieldAlert className="w-4 h-4 text-rose-600 flex-shrink-0" />}
+                    {bcraStatus.type === 'info' && <RefreshCw className="w-4 h-4 text-blue-600 animate-spin flex-shrink-0" />}
+                    <span className="font-medium">{bcraStatus.message}</span>
+                  </div>
+                )}
 
                 <div className="bg-slate-50 p-4 rounded-xl text-xs space-y-2 border border-slate-200">
                   <div className="flex justify-between">
