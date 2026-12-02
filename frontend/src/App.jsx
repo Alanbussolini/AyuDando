@@ -166,20 +166,9 @@ export default function App() {
     });
   };
 
-  // Load default sample CSV on mount
+  // Start empty on mount
   useEffect(() => {
-    fetch('/Extracto_Simbiosis_Prueba.csv')
-      .then(res => res.text())
-      .then(text => {
-        const parsed = parseCSVText(text);
-        setRawRecords(parsed);
-        computeDashboard(parsed);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error("Error loading sample CSV:", err);
-        setLoading(false);
-      });
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -292,6 +281,41 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-8">
+        {/* Empty state when no data is loaded */}
+        {!dashboardData && activeTab !== 'upload' && (
+          <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center max-w-xl mx-auto space-y-4 shadow-sm my-12">
+            <div className="bg-emerald-50 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto text-emerald-600">
+              <Upload className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-bold text-slate-900">Vista Inicial Vacía</h3>
+            <p className="text-sm text-slate-500">
+              Todavía no se ha cargado ningún extracto bancario. Ve a la pestaña <strong>Carga de Datos</strong> y sube tu archivo CSV para que el sistema procese y genere automáticamente los números y análisis.
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row justify-center gap-3">
+              <button 
+                onClick={() => setActiveTab('upload')}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-5 py-2.5 rounded-xl transition shadow"
+              >
+                Ir a Carga de Datos
+              </button>
+              <button 
+                onClick={() => {
+                  fetch('/Extracto_Simbiosis_Prueba.csv')
+                    .then(res => res.text())
+                    .then(text => {
+                      const parsed = parseCSVText(text);
+                      setRawRecords(parsed);
+                      computeDashboard(parsed);
+                    });
+                }}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-5 py-2.5 rounded-xl transition border border-slate-200 text-sm"
+              >
+                Cargar Datos de Prueba (Demo)
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* TAB 1: DASHBOARD */}
         {activeTab === 'dashboard' && dashboardData && (
           <div className="space-y-6">
