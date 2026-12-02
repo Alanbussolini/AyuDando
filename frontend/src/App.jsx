@@ -37,7 +37,7 @@ export default function App() {
     setSyncingSheets(true);
     setSheetsStatus({ type: 'info', message: 'Impactando datos en Google Sheets...' });
 
-    const webAppUrl = "https://script.google.com/macros/s/AKfycbwMx0TSpdbgta_Ma8oltFicAh9fRYAU2M6yl_cAJAekkyr0sqrSW70ffA5j0kpGGxtb/exec";
+    const webAppUrl = "https://script.google.com/macros/s/AKfycbwJ3mO05rK67gzU7Vgwsc09k9TXh7zPx1mLRUeNtiyMLAe4KhYPJm7RSlJinMckFIau/exec";
     
     fetch(webAppUrl, {
       method: 'POST',
